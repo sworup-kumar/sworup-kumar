@@ -11,6 +11,8 @@ Python file doesn't pollute the stats. Writes langs.json only if there is
 real data; otherwise leaves the curated fallback in build.py in place.
 """
 import os, json, urllib.request
+from datetime import datetime, timezone
+from pathlib import Path
 
 USER = os.environ.get("GH_USER", "sworup-kumar")
 PAT = os.environ.get("GH_PAT") or ""            # optional: unlocks private repos
@@ -40,6 +42,15 @@ def list_repos():
             return repos
         page += 1
 
+def record_monthly_snapshot(stats):
+    """Keep the first successful sample of each UTC month in the public history."""
+    path = Path(HERE) / "language-history.json"
+    history = json.loads(path.read_text()) if path.exists() else {}
+    month = datetime.now(timezone.utc).strftime("%Y-%m")
+    if month not in history:
+        history[month] = dict(stats)
+        path.write_text(json.dumps(history, indent=2) + "\n")
+
 def main():
     totals = {}
     for repo in list_repos():
@@ -59,6 +70,7 @@ def main():
     out = [[name, max(round(size / total * 100), 1)] for name, size in top]
     with open(os.path.join(HERE, "langs.json"), "w") as f:
         json.dump(out, f, indent=2)
+    record_monthly_snapshot(out)
     print("wrote langs.json:", out)
 
 if __name__ == "__main__":
